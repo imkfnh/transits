@@ -99,8 +99,17 @@
 
   /* ---------- Sections ---------- */
   .layout { display: grid; gap: 40px; grid-template-columns: 1fr; }
+  .sec-planets { grid-area: planets; }
+  .sec-aspects { grid-area: aspects; }
+  .sec-houses { grid-area: houses; }
+  .layout { grid-template-areas: "planets" "aspects" "houses"; }
   @media (min-width: 860px) {
-    .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 56px; }
+    .layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: "planets aspects" "houses aspects";
+      align-items: start;
+      gap: 40px 56px;
+    }
   }
   h2 { margin: 0; font-weight: 400; font-size: 1.6rem; line-height: 1.2; }
   .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; min-height: 40px; }
@@ -119,7 +128,7 @@
   /* planets */
   ul.planets li {
     display: grid;
-    grid-template-columns: 30px 64px 20px 24px minmax(0, 1fr) auto;
+    grid-template-columns: 30px 70px 20px 24px minmax(0, 1fr);
     column-gap: 6px;
     align-items: center;
     padding: 11px 0;
@@ -148,15 +157,30 @@
   .cell .lbl { font-size: 0.95rem; color: #b9b4d8; }
   .cell .sub { font-size: 0.75rem; color: var(--mist); }
 
-  /* info buttons and panels */
-  button.info-btn {
-    padding: 5px 12px;
-    font-size: 0.85rem;
-    color: #9d98c8;
-    background: transparent;
-    border: 1px solid #5b55a0;
-    border-radius: 10px;
+  /* tappable parts of a row */
+  button.tap {
+    background: none; border: 0; margin: 0; padding: 2px 4px;
+    color: inherit; font: inherit; text-align: inherit; line-height: inherit;
+    border-radius: 8px;
   }
+  button.tap:hover { background: rgba(169, 155, 255, 0.08); }
+  button.tap.active:not(.info-btn) { background: rgba(169, 155, 255, 0.16); }
+  button.tap.pname { text-align: left; }
+  button.tap.g { font-size: 1.4rem; text-align: center; line-height: 1; }
+  button.tap.sign-g { font-size: 1.2rem; text-align: center; }
+  button.tap.pos { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; min-width: 0; }
+  button.tap.cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; line-height: 1.2; min-width: 0; white-space: nowrap; padding: 4px 2px; }
+
+  /* houses */
+  ul.houses li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 9px 0; }
+  button.tap.hmain { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 8px; align-items: center; text-align: left; width: 100%; }
+  .ord { color: var(--mist); font-size: 0.95rem; }
+  .hname { display: flex; flex-direction: column; line-height: 1.2; font-size: 1.05rem; min-width: 0; }
+  .hname small { color: var(--mist); font-size: 0.8rem; }
+  .hplanets { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px; }
+  button.tap.hp { font-size: 1.3rem; padding: 2px 5px; }
+
+  /* info buttons and panels */
   button.info-btn.solid {
     padding: 8px 12px;
     font-size: 0.9rem;
@@ -212,23 +236,29 @@
   </div>
 
   <div class="layout">
-    <section aria-labelledby="pl-h">
+    <section class="sec-planets" aria-labelledby="pl-h">
       <div class="sec-head">
         <h2 id="pl-h">Planets</h2>
         <button id="deg-btn" type="button" class="chip" aria-pressed="false">Show degrees</button>
       </div>
       <ul class="rows planets" id="planets"></ul>
     </section>
-    <section aria-labelledby="as-h">
+    <section class="sec-aspects" aria-labelledby="as-h">
       <div class="sec-head">
         <h2 id="as-h">Aspects</h2>
       </div>
       <ul class="rows aspects" id="aspects"></ul>
     </section>
+    <section class="sec-houses" aria-labelledby="ho-h">
+      <div class="sec-head">
+        <h2 id="ho-h">Houses</h2>
+      </div>
+      <ul class="rows houses" id="houses"></ul>
+    </section>
   </div>
 
   <footer>
-    Tropical zodiac, geocentric positions, calculated in your browser with Astronomy Engine. Aspects use orbs of 8° for conjunctions and oppositions, 6° for squares and trines, and 4° for sextiles.
+    Tropical zodiac, geocentric positions, calculated in your browser with Astronomy Engine. Houses are whole sign, with Libra rising. Aspects use orbs of 8° for conjunctions and oppositions, 6° for squares and trines, and 4° for sextiles.
   </footer>
 </div>
 
@@ -266,14 +296,15 @@
 
   // ---------- Info content ----------
   // Loaded from info.txt (tab-separated tables copied from your sheet).
-  const INFO = { planet: {}, placement: {}, type: {}, pair: {} };
-  const openPanels = new Set(); // keeps panels open when the lists refresh
+  const INFO = { planet: {}, placement: {}, type: {}, pair: {}, house: {}, hplace: {} };
+  let openCard = null; // { row, card } for the one card that is open (survives refreshes)
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const aspectKey = (a, b, asp) => `${a.id}-${b.id}-${asp.name}`;
+  const bodyName = id => BODIES.find(b => b.id === id).name;
 
   // Display order for the columns that exist in each table; anything else follows in file order.
-  const FIELD_ORDER = ["root focus", "summary", "keywords", "affect", "core theme", "emotional tone", "interpersonal vibe", "shadow side", "best use", "tip"];
-  const SKIP_FIELDS = new Set(["°", "orb"]);
+  const FIELD_ORDER = ["root focus", "summary", "keywords", "affect", "natural sign", "ruler", "type", "core theme", "emotional tone", "interpersonal vibe", "shadow side", "best use", "tip"];
+  const SKIP_FIELDS = new Set(["°", "orb", "name"]);
 
   function fieldsHtml(row) {
     const keys = Object.keys(row);
@@ -292,18 +323,40 @@
   const block = (title, row) =>
     row ? `<div class="info-block"><h3 class="info-title">${esc(title)}</h3>${fieldsHtml(row)}</div>` : "";
 
-  const planetInfoHtml = (p, pos) =>
-    block(`${p.name} in ${pos.sign}`, INFO.placement[`${p.id}|${pos.sign}`]) +
-    block(`About ${p.name}`, INFO.planet[p.id]);
-  const aspectInfoHtml = (a, b, asp, key) =>
-    block(`${a.name} ${asp.name} ${b.name}`, INFO.pair[key]) +
-    block(`About the ${asp.name.toLowerCase()}`, INFO.type[asp.name]);
+  // Card ids: planet:Moon, placement:Moon|Aries, type:Square, pair:Moon-Venus-Square,
+  //           house:3, hplace:Moon|3
+  function cardHtml(card) {
+    const i = card.indexOf(":"), kind = card.slice(0, i), val = card.slice(i + 1);
+    let html = "";
+    if (kind === "planet") {
+      html = block(bodyName(val), INFO.planet[val]);
+    } else if (kind === "placement") {
+      const [id, sign] = val.split("|");
+      html = block(`${bodyName(id)} in ${sign}`, INFO.placement[val]);
+    } else if (kind === "type") {
+      html = block(val, INFO.type[val]);
+    } else if (kind === "pair") {
+      const [a, b, asp] = val.split("-");
+      html = block(`${bodyName(a)} ${asp} ${bodyName(b)}`, INFO.pair[val]);
+    } else if (kind === "house") {
+      const row = INFO.house[+val];
+      html = block(`${ordinal(+val)} house${row && row.name ? " · " + row.name : ""}`, row);
+    } else if (kind === "hplace") {
+      const [id, n] = val.split("|");
+      html = block(`${bodyName(id)} in the ${ordinal(+n)} house`, INFO.hplace[val]);
+    }
+    return html || `<div class="info-cat"><p class="placeholder">Info coming soon.</p></div>`;
+  }
 
-  function infoBlock(key, blocksHtml, label, solid) {
-    const isOpen = openPanels.has(key);
-    const inner = blocksHtml || `<div class="info-cat"><p class="placeholder">Info coming soon.</p></div>`;
-    return `<button type="button" class="info-btn${solid ? " solid" : ""}" data-key="${key}" aria-expanded="${isOpen}" aria-controls="info-${key}" aria-label="Info about ${label}">info</button>
-      <div class="info-panel" id="info-${key}" ${isOpen ? "" : "hidden"}>${inner}</div>`;
+  // A tappable piece of a row: tapping it opens (or closes) its card in that row's panel.
+  function tap(rowKey, card, inner, cls, label) {
+    const open = !!openCard && openCard.row === rowKey && openCard.card === card;
+    return `<button type="button" class="tap ${cls || ""}${open ? " active" : ""}" data-card="${card}" aria-expanded="${open}"${label ? ` aria-label="${esc(label)}"` : ""}>${inner}</button>`;
+  }
+  function panelFor(rowKey, cards) {
+    let open = openCard && openCard.row === rowKey ? openCard.card : null;
+    if (open && !cards.includes(open)) { openCard = null; open = null; } // e.g. the planet changed sign
+    return `<div class="info-panel"${open ? "" : " hidden"}>${open ? cardHtml(open) : ""}</div>`;
   }
 
   // ---------- Astronomy ----------
@@ -371,9 +424,10 @@
   }
 
   // ---------- Info file ----------
-  // Sections (a line with no tabs): PLANETS, PLANET PLACEMENTS, ASPECTS, ASPECT TRANSITS.
-  // Other sections (HOUSES, etc.) are ignored for now. The first row of each table is its header.
-  const SECTIONS = { "PLANETS": "planets", "PLANET PLACEMENTS": "placements", "ASPECTS": "types", "ASPECT TRANSITS": "transits" };
+  // Sections (a line with no tabs): PLANETS, PLANET PLACEMENTS, ASPECTS, ASPECT TRANSITS,
+  // HOUSES, HOUSE PLACEMENTS. The first row of each table is its header. In HOUSE PLACEMENTS only
+  // rows like "☉ in 1st" are used; rows that are just "1st" are skipped.
+  const SECTIONS = { "PLANETS": "planets", "PLANET PLACEMENTS": "placements", "ASPECTS": "types", "ASPECT TRANSITS": "transits", "HOUSES": "houses", "HOUSE PLACEMENTS": "hplacements" };
   const GLYPH_ID = {
     "☉": "Sun", "☽": "Moon", "☾": "Moon", "☿": "Mercury", "♀": "Venus", "♂": "Mars", "♃": "Jupiter",
     "♄": "Saturn", "♅": "Uranus", "⛢": "Uranus", "♆": "Neptune", "♇": "Pluto", "⯓": "Pluto"
@@ -427,6 +481,13 @@
         if (!idA || !idB || !aspName) continue;
         const [x, y] = [idA, idB].sort((p, q) => bodyIndex(p) - bodyIndex(q));
         INFO.pair[`${x}-${y}-${aspName}`] = row;
+      } else if (section === "houses") {
+        const m = clean(key).match(/^(\d+)/);
+        if (m) INFO.house[+m[1]] = row;
+      } else if (section === "hplacements") {
+        const m = clean(key).match(/^(.+?) in (\d+)(?:st|nd|rd|th)$/i);
+        const id = m && planetId(m[1]);
+        if (id) INFO.hplace[`${id}|${+m[2]}`] = row;
       }
     }
   }
@@ -444,29 +505,51 @@
   function drawLists(planets, aspects) {
     document.getElementById("planets").innerHTML = planets.map(p => {
       const pos = fmtPos(p.lon);
-      return `<li>
-        <span class="g glyph">${G(p.g)}</span>
-        <span>${p.name}</span>
+      const cPlanet = `planet:${p.id}`, cSign = `placement:${p.id}|${pos.sign}`;
+      return `<li data-row="${p.id}">
+        ${tap(p.id, cPlanet, G(p.g), "g glyph", p.name)}
+        ${tap(p.id, cPlanet, p.name, "pname")}
         <span class="retro glyph"${p.retro ? ' role="img" aria-label="Retrograde" title="Retrograde"' : ""}>${p.retro ? G("℞") : ""}</span>
-        <span class="sign-g glyph">${G(pos.glyph)}</span>
-        <span class="pos"><span>${pos.sign}</span><small>${ordinal(houseOf(p.lon))} house${showDegrees ? " · " + pos.text : ""}</small></span>
-        ${infoBlock(p.id, planetInfoHtml(p, pos), p.name, false)}
+        ${tap(p.id, cSign, G(pos.glyph), "sign-g glyph", `${p.name} in ${pos.sign}`)}
+        ${tap(p.id, cSign, `<span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}`, "pos")}
+        ${panelFor(p.id, [cPlanet, cSign])}
       </li>`;
     }).join("");
 
     const el = document.getElementById("aspects");
     if (!aspects.length) {
       el.innerHTML = `<li style="padding:12px 0;color:var(--mist)">No major aspects within orb at this moment.</li>`;
-      return;
+    } else {
+      el.innerHTML = aspects.map(({ a, b, asp, orb, applying }) => {
+        const key = aspectKey(a, b, asp);
+        const cA = `planet:${a.id}`, cB = `planet:${b.id}`, cT = `type:${asp.name}`, cP = `pair:${key}`;
+        const sub = showDegrees ? `<span class="sub">${fmtDeg(orb)} · ${applying ? "applying" : "separating"}</span>` : "";
+        return `<li data-row="${key}">
+          ${tap(key, cA, `<span class="big glyph">${G(a.g)}</span><span class="lbl">${a.name}</span>`, "cell")}
+          ${tap(key, cT, `<span class="big glyph" style="color:${asp.color}">${G(asp.g)}</span><span class="lbl" style="color:${asp.color}">${asp.name}</span>${sub}`, "cell")}
+          ${tap(key, cB, `<span class="big glyph">${G(b.g)}</span><span class="lbl">${b.name}</span>`, "cell")}
+          ${tap(key, cP, "info", "info-btn solid", `Info about ${a.name} ${asp.name} ${b.name}`)}
+          ${panelFor(key, [cA, cT, cB, cP])}
+        </li>`;
+      }).join("");
     }
-    el.innerHTML = aspects.map(({ a, b, asp, orb, applying }) => {
-      const key = aspectKey(a, b, asp);
-      const sub = showDegrees ? `<span class="sub">${fmtDeg(orb)} · ${applying ? "applying" : "separating"}</span>` : "";
-      return `<li>
-        <span class="cell"><span class="big glyph">${G(a.g)}</span><span class="lbl">${a.name}</span></span>
-        <span class="cell"><span class="big glyph" style="color:${asp.color}">${G(asp.g)}</span><span class="lbl" style="color:${asp.color}">${asp.name}</span>${sub}</span>
-        <span class="cell"><span class="big glyph">${G(b.g)}</span><span class="lbl">${b.name}</span></span>
-        ${infoBlock(key, aspectInfoHtml(a, b, asp, key), `${a.name} ${asp.name} ${b.name}`, true)}
+    drawHouses(planets);
+  }
+
+  function drawHouses(planets) {
+    const rise = SIGNS.findIndex(x => x[0] === RISING_SIGN);
+    document.getElementById("houses").innerHTML = Array.from({ length: 12 }, (_, i) => {
+      const n = i + 1, sign = SIGNS[(rise + i) % 12];
+      const row = INFO.house[n];
+      const key = `house-${n}`, cH = `house:${n}`;
+      const inHouse = planets.filter(p => houseOf(p.lon) === n);
+      const cards = [cH, ...inHouse.map(p => `hplace:${p.id}|${n}`)];
+      const planetsHtml = inHouse.map(p => tap(key, `hplace:${p.id}|${n}`, G(p.g), "g glyph hp", `${p.name} in the ${ordinal(n)} house`)).join("");
+      const name = row && row.name ? esc(row.name) : "";
+      return `<li data-row="${key}">
+        ${tap(key, cH, `<span class="ord">${ordinal(n)}</span><span class="hname">${name ? `<span>${name}</span>` : ""}<small><span class="glyph">${G(sign[1])}</span> ${sign[0]}</small></span>`, "hmain")}
+        <span class="hplanets">${planetsHtml}</span>
+        ${panelFor(key, cards)}
       </li>`;
     }).join("");
   }
@@ -517,16 +600,31 @@
     input.value = toLocalInput(current);
   }
 
-  document.querySelector(".layout").addEventListener("click", e => {
-    const btn = e.target.closest(".info-btn");
-    if (!btn) return;
-    const key = btn.dataset.key;
-    const panel = document.getElementById("info-" + key);
-    const open = panel.hidden;
-    panel.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
-    if (open) openPanels.add(key); else openPanels.delete(key);
+  // Only one card is open at a time. Tapping anything else, or empty space, closes it.
+  function setOpen(next) {
+    openCard = next;
+    document.querySelectorAll(".info-panel").forEach(p => { p.hidden = true; });
+    document.querySelectorAll("[data-card]").forEach(x => {
+      const on = !!next && x.dataset.card === next.card && x.closest("li").dataset.row === next.row;
+      x.classList.toggle("active", on);
+      x.setAttribute("aria-expanded", String(on));
+    });
+  }
+  document.addEventListener("click", e => {
+    const el = e.target.closest("[data-card]");
+    if (!el) {
+      if (openCard && !e.target.closest(".info-panel")) setOpen(null); // clicks inside a card keep it open
+      return;
+    }
+    const li = el.closest("li");
+    const row = li.dataset.row, card = el.dataset.card;
+    if (openCard && openCard.row === row && openCard.card === card) { setOpen(null); return; }
+    setOpen({ row, card });
+    const panel = li.querySelector(".info-panel");
+    panel.innerHTML = cardHtml(card);
+    panel.hidden = false;
   });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && openCard) setOpen(null); });
 
   const degBtn = document.getElementById("deg-btn");
   degBtn.addEventListener("click", () => {
