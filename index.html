@@ -357,6 +357,14 @@
     const min = Math.floor((value - deg) * 60);
     return deg + "°" + pad(min) + "′";
   }
+  // Whole sign houses: the 1st house is the rising sign, then one house per sign in order.
+  const RISING_SIGN = "Libra";
+  const ordinal = n => n + (["th", "st", "nd", "rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : (n % 10 < 4 ? n % 10 : 0)]);
+  function houseOf(lon) {
+    const rise = SIGNS.findIndex(x => x[0] === RISING_SIGN);
+    return ((Math.floor(lon / 30) - rise + 12) % 12) + 1;
+  }
+
   function fmtPos(lon) {
     const s = Math.floor(lon / 30);
     return { text: fmtDeg(lon % 30), sign: SIGNS[s][0], glyph: SIGNS[s][1] };
@@ -441,7 +449,7 @@
         <span>${p.name}</span>
         <span class="retro glyph"${p.retro ? ' role="img" aria-label="Retrograde" title="Retrograde"' : ""}>${p.retro ? G("℞") : ""}</span>
         <span class="sign-g glyph">${G(pos.glyph)}</span>
-        <span class="pos"><span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}</span>
+        <span class="pos"><span>${pos.sign}</span><small>${ordinal(houseOf(p.lon))} house${showDegrees ? " · " + pos.text : ""}</small></span>
         ${infoBlock(p.id, planetInfoHtml(p, pos), p.name, false)}
       </li>`;
     }).join("");
