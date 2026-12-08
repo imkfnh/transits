@@ -178,11 +178,15 @@
     text-align: left;
   }
   .info-panel[hidden] { display: none; }
-  .info-cat { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .info-cat:last-child { border-bottom: 0; }
-  .info-cat h3 { margin: 0 0 2px; font-weight: 700; font-size: 1.1rem; color: var(--gold); }
+  .info-block { padding: 8px 0; }
+  .info-block + .info-block { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 14px; }
+  .info-title { margin: 0 0 4px; font-weight: 700; font-size: 1.15rem; color: var(--moon); }
+  .info-cat { padding: 6px 0; }
+  .info-cat h3 { margin: 0 0 1px; font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em; color: var(--gold); }
   .info-cat p { margin: 0; font-size: 0.95rem; color: var(--moon); }
   .info-cat p.placeholder { color: var(--mist); font-style: italic; }
+  .kw-wrap { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+  .kw { font-size: 0.78rem; color: var(--mist); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; }
 
   footer { margin-top: 48px; color: var(--mist); font-size: 0.85rem; max-width: 64ch; }
   #error { display: none; padding: 16px; border: 1px solid var(--rose); border-radius: 10px; margin-bottom: 24px; }
@@ -261,32 +265,45 @@
   ];
 
   // ---------- Info content ----------
-  const CATEGORIES = [
-    ["core", "Core"],
-    ["emotional", "Emotional"],
-    ["interpersonal", "Interpersonal"],
-    ["shadow", "Shadow"],
-    ["best", "Best use"]
-  ];
-  // Fill in text here. Aspect keys are "Body-Body-Aspect" with the bodies in this order:
-  // Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto.
-  // Example: "Moon-Saturn-Trine": { core: "...", emotional: "...", interpersonal: "...", shadow: "...", best: "..." }
-  const ASPECT_INFO = {};
-  // Planet keys are just the planet name: "Moon", "Saturn", ...
-  const PLANET_INFO = {};
-
+  // Loaded from info.txt (tab-separated tables copied from your sheet).
+  const INFO = { planet: {}, placement: {}, type: {}, pair: {} };
   const openPanels = new Set(); // keeps panels open when the lists refresh
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const aspectKey = (a, b, asp) => `${a.id}-${b.id}-${asp.name}`;
 
-  function infoBlock(key, info, label, solid) {
-    const isOpen = openPanels.has(key);
-    const cats = CATEGORIES.map(([id, name]) => {
-      const text = info[id];
-      return `<div class="info-cat"><h3>${name}</h3>${text ? `<p>${esc(text)}</p>` : `<p class="placeholder">Info coming soon.</p>`}</div>`;
+  // Display order for the columns that exist in each table; anything else follows in file order.
+  const FIELD_ORDER = ["root focus", "summary", "keywords", "affect", "core theme", "emotional tone", "interpersonal vibe", "shadow side", "best use", "tip"];
+  const SKIP_FIELDS = new Set(["°", "orb"]);
+
+  function fieldsHtml(row) {
+    const keys = Object.keys(row);
+    const ordered = [
+      ...FIELD_ORDER.filter(k => k in row),
+      ...keys.filter(k => !FIELD_ORDER.includes(k) && !SKIP_FIELDS.has(k))
+    ];
+    return ordered.map(k => {
+      const label = k.charAt(0).toUpperCase() + k.slice(1);
+      const body = k === "keywords"
+        ? `<div class="kw-wrap">${row[k].split("|").map(x => x.trim()).filter(Boolean).map(x => `<span class="kw">${esc(x)}</span>`).join("")}</div>`
+        : `<p>${esc(row[k])}</p>`;
+      return `<div class="info-cat"><h3>${esc(label)}</h3>${body}</div>`;
     }).join("");
+  }
+  const block = (title, row) =>
+    row ? `<div class="info-block"><h3 class="info-title">${esc(title)}</h3>${fieldsHtml(row)}</div>` : "";
+
+  const planetInfoHtml = (p, pos) =>
+    block(`${p.name} in ${pos.sign}`, INFO.placement[`${p.id}|${pos.sign}`]) +
+    block(`About ${p.name}`, INFO.planet[p.id]);
+  const aspectInfoHtml = (a, b, asp, key) =>
+    block(`${a.name} ${asp.name} ${b.name}`, INFO.pair[key]) +
+    block(`About the ${asp.name.toLowerCase()}`, INFO.type[asp.name]);
+
+  function infoBlock(key, blocksHtml, label, solid) {
+    const isOpen = openPanels.has(key);
+    const inner = blocksHtml || `<div class="info-cat"><p class="placeholder">Info coming soon.</p></div>`;
     return `<button type="button" class="info-btn${solid ? " solid" : ""}" data-key="${key}" aria-expanded="${isOpen}" aria-controls="info-${key}" aria-label="Info about ${label}">info</button>
-      <div class="info-panel" id="info-${key}" ${isOpen ? "" : "hidden"}>${cats}</div>`;
+      <div class="info-panel" id="info-${key}" ${isOpen ? "" : "hidden"}>${inner}</div>`;
   }
 
   // ---------- Astronomy ----------
@@ -345,6 +362,76 @@
     return { text: fmtDeg(lon % 30), sign: SIGNS[s][0], glyph: SIGNS[s][1] };
   }
 
+  // ---------- Info file ----------
+  // Sections (a line with no tabs): PLANETS, PLANET PLACEMENTS, ASPECTS, ASPECT TRANSITS.
+  // Other sections (HOUSES, etc.) are ignored for now. The first row of each table is its header.
+  const SECTIONS = { "PLANETS": "planets", "PLANET PLACEMENTS": "placements", "ASPECTS": "types", "ASPECT TRANSITS": "transits" };
+  const GLYPH_ID = {
+    "☉": "Sun", "☽": "Moon", "☾": "Moon", "☿": "Mercury", "♀": "Venus", "♂": "Mars", "♃": "Jupiter",
+    "♄": "Saturn", "♅": "Uranus", "⛢": "Uranus", "♆": "Neptune", "♇": "Pluto", "⯓": "Pluto"
+  };
+  const ASPECT_SYM = { "☌": "Conjunction", "⚹": "Sextile", "✶": "Sextile", "✳": "Sextile", "*": "Sextile", "□": "Square", "△": "Trine", "☍": "Opposition" };
+  const clean = s => String(s).replace(/[\uFE0E\uFE0F]/g, "").replace(/\s+/g, " ").trim();
+  const bodyIndex = id => BODIES.findIndex(b => b.id === id);
+
+  function planetId(s) {
+    s = clean(s);
+    if (GLYPH_ID[s]) return GLYPH_ID[s];
+    const b = BODIES.find(b => b.name.toLowerCase() === s.toLowerCase());
+    return b ? b.id : null;
+  }
+  function signName(s) {
+    s = clean(s);
+    const i = SIGNS.findIndex(x => x[1] === s || x[0].toLowerCase() === s.toLowerCase());
+    return i < 0 ? null : SIGNS[i][0];
+  }
+
+  function parseInfo(text) {
+    let section = null, header = null;
+    for (const raw of text.split(/\r?\n/)) {
+      if (!raw.trim()) continue;
+      if (!raw.includes("\t")) { // a section title
+        section = SECTIONS[raw.trim().toUpperCase()] || null;
+        header = null;
+        continue;
+      }
+      if (!section) continue;
+      const cells = raw.split("\t").map(c => c.trim().replace(/^"(.*)"$/, "$1").trim());
+      if (!header) { header = cells.map(c => clean(c).toLowerCase()); continue; }
+      const row = {};
+      header.forEach((h, i) => { if (i > 0 && h && cells[i]) row[h] = cells[i]; });
+      const key = cells[0];
+
+      if (section === "planets") {
+        const id = planetId(key);
+        if (id) INFO.planet[id] = row;
+      } else if (section === "placements") {
+        const m = clean(key).match(/^(.+?) in (.+)$/);
+        const id = m && planetId(m[1]), sign = m && signName(m[2]);
+        if (id && sign) INFO.placement[`${id}|${sign}`] = row;
+      } else if (section === "types") {
+        const asp = ASPECTS.find(a => a.name.toLowerCase() === clean(key).toLowerCase());
+        if (asp) INFO.type[asp.name] = row;
+      } else if (section === "transits") {
+        const g = [...clean(key).replace(/ /g, "")]; // planet, aspect symbol, planet
+        if (g.length !== 3) continue;
+        const idA = planetId(g[0]), idB = planetId(g[2]), aspName = ASPECT_SYM[g[1]];
+        if (!idA || !idB || !aspName) continue;
+        const [x, y] = [idA, idB].sort((p, q) => bodyIndex(p) - bodyIndex(q));
+        INFO.pair[`${x}-${y}-${aspName}`] = row;
+      }
+    }
+  }
+
+  async function loadInfo() {
+    try {
+      const res = await fetch("info.txt", { cache: "no-cache" });
+      if (!res.ok) return;
+      parseInfo(await res.text());
+      if (lastData) drawLists(lastData.planets, lastData.aspects);
+    } catch (e) { /* no info.txt yet: placeholders stay */ }
+  }
+
   // ---------- Lists ----------
   function drawLists(planets, aspects) {
     document.getElementById("planets").innerHTML = planets.map(p => {
@@ -355,7 +442,7 @@
         <span class="retro glyph"${p.retro ? ' role="img" aria-label="Retrograde" title="Retrograde"' : ""}>${p.retro ? G("℞") : ""}</span>
         <span class="sign-g glyph">${G(pos.glyph)}</span>
         <span class="pos"><span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}</span>
-        ${infoBlock(p.id, PLANET_INFO[p.id] || {}, p.name, false)}
+        ${infoBlock(p.id, planetInfoHtml(p, pos), p.name, false)}
       </li>`;
     }).join("");
 
@@ -371,7 +458,7 @@
         <span class="cell"><span class="big glyph">${G(a.g)}</span><span class="lbl">${a.name}</span></span>
         <span class="cell"><span class="big glyph" style="color:${asp.color}">${G(asp.g)}</span><span class="lbl" style="color:${asp.color}">${asp.name}</span>${sub}</span>
         <span class="cell"><span class="big glyph">${G(b.g)}</span><span class="lbl">${b.name}</span></span>
-        ${infoBlock(key, ASPECT_INFO[key] || {}, `${a.name} ${asp.name} ${b.name}`, true)}
+        ${infoBlock(key, aspectInfoHtml(a, b, asp, key), `${a.name} ${asp.name} ${b.name}`, true)}
       </li>`;
     }).join("");
   }
@@ -456,6 +543,7 @@
 
   drawStars();
   render();
+  loadInfo();
 })();
 </script>
 </body>
