@@ -623,7 +623,7 @@
     const panel = li.querySelector(".info-panel");
     panel.innerHTML = cardHtml(card);
     panel.hidden = false;
-  });
+  }); 
   document.addEventListener("keydown", e => { if (e.key === "Escape" && openCard) setOpen(null); });
 
   const degBtn = document.getElementById("deg-btn");
