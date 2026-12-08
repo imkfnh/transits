@@ -1,6 +1,7 @@
 PLANETS
 
 Planet	Keywords	Core theme	Emotional tone	Interpersonal vibe	Shadow side	Best Use
+Sun	identity  |  vitality  |  purpose  |  confidence  |  self-expression  |  ego  |  will  |  visibility	where the collective spotlight and vitality are focused	how confidence, motivation, and a sense of self are felt	how people show up, take the lead, and are seen by one another	where ego, pride, or the need for validation take over	what benefits from showing up fully, taking initiative, and being visible
 Moon	emotions  |  instincts  |  needs  |  comfort  |  habits  |  home  |  emotional processing  |  unconsciousness	what the collective mood gravitates toward	how feelings are processed	how we connect instinctively	emotional traps	what activities flow naturally
 Venus	love  |  relationships  |  pleasure  |  beauty  |  values  |  money  |  attraction	what the collective is attracted to and values	how pleasure, affection, and appreciation are experienced	how relationships, attraction, and cooperation naturally unfold	relationship and value imbalances	what brings harmony, enjoyment, beauty, connection, and abundance
 Mercury	thinking  |  communication  |  learning  |  decisions  |  information	how the collective mind is operating	how information is processed and decisions are made	how people communicate and exchange ideas	mental and communication pitfalls	what kinds of thinking, learning, conversations, and decisions are favored
