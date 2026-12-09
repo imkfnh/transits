@@ -356,10 +356,9 @@
     } else if (kind === "hplace") {
       const [id, n] = val.split("|");
       html = block(`${bodyName(id)} in the ${ordinal(+n)} house`, INFO.hplace[val]);
-    } else if (kind === "pinfo") { // a planet row's info button: sign placement, then house placement
-      const [id, sign, n] = val.split("|");
-      html = block(`${bodyName(id)} in ${sign}`, INFO.placement[`${id}|${sign}`]) +
-             block(`${bodyName(id)} in the ${ordinal(+n)} house`, INFO.hplace[`${id}|${n}`]);
+    } else if (kind === "pinfo") { // a planet row's info button: the planet-in-sign placement
+      const [id, sign] = val.split("|");
+      html = block(`${bodyName(id)} in ${sign}`, INFO.placement[`${id}|${sign}`]);
     } else if (kind === "hinfo") { // a house row's info button: every planet currently in it
       const n = +val;
       const here = lastData ? lastData.planets.filter(p => houseOf(p.lon) === n) : [];
@@ -546,15 +545,15 @@
   function drawLists(planets, aspects) {
     document.getElementById("planets").innerHTML = planets.map(p => {
       const pos = fmtPos(p.lon);
-      const cPlanet = `planet:${p.id}`, cSign = `sign:${pos.sign}`, cInfo = `pinfo:${p.id}|${pos.sign}|${houseOf(p.lon)}`;
+      const cPlanet = `planet:${p.id}`, cInfo = `pinfo:${p.id}|${pos.sign}`;
       return `<li data-row="${p.id}">
         ${tap(p.id, cPlanet, G(p.g), "g glyph", p.name)}
         ${tap(p.id, cPlanet, p.name, "pname")}
         <span class="retro glyph"${p.retro ? ' role="img" aria-label="Retrograde" title="Retrograde"' : ""}>${p.retro ? G("℞") : ""}</span>
-        ${tap(p.id, cSign, G(pos.glyph), "sign-g glyph", pos.sign)}
-        ${tap(p.id, cSign, `<span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}`, "pos")}
+        <span class="sign-g glyph">${G(pos.glyph)}</span>
+        <span class="pos"><span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}</span>
         ${tap(p.id, cInfo, "info", "info-btn", `Info about ${p.name} in ${pos.sign}`)}
-        ${panelFor(p.id, [cPlanet, cSign, cInfo])}
+        ${panelFor(p.id, [cPlanet, cInfo])}
       </li>`;
     }).join("");
 
@@ -582,14 +581,14 @@
     const rise = SIGNS.findIndex(x => x[0] === RISING_SIGN);
     document.getElementById("houses").innerHTML = Array.from({ length: 12 }, (_, i) => {
       const n = i + 1, sign = SIGNS[(rise + i) % 12];
-      const key = `house-${n}`, cH = `house:${n}`, cSign = `sign:${sign[0]}`, cInfo = `hinfo:${n}`;
+      const key = `house-${n}`, cH = `house:${n}`, cInfo = `hinfo:${n}`;
       const inHouse = planets.filter(p => houseOf(p.lon) === n);
-      const cards = [cH, cSign, cInfo, ...inHouse.map(p => `hplace:${p.id}|${n}`)];
+      const cards = [cH, cInfo, ...inHouse.map(p => `hplace:${p.id}|${n}`)];
       const planetsHtml = inHouse.map(p => tap(key, `hplace:${p.id}|${n}`, G(p.g), "g glyph hp", `${p.name} in the ${ordinal(n)} house`)).join("");
       return `<li data-row="${key}">
         ${tap(key, cH, ordinal(n), "ord")}
-        ${tap(key, cSign, G(sign[1]), "sign-g glyph", sign[0])}
-        ${tap(key, cSign, sign[0], "pname")}
+        <span class="sign-g glyph">${G(sign[1])}</span>
+        <span>${sign[0]}</span>
         <span class="hplanets">${planetsHtml}</span>
         ${tap(key, cInfo, "info", "info-btn", `Info about the ${ordinal(n)} house`)}
         ${panelFor(key, cards)}
