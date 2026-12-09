@@ -174,11 +174,8 @@
   button.tap.cell { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; line-height: 1.2; min-width: 0; white-space: nowrap; padding: 4px 2px; }
 
   /* houses */
-  ul.houses li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; padding: 9px 0; }
-  button.tap.hmain { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 8px; align-items: center; text-align: left; width: 100%; }
-  .ord { color: var(--mist); font-size: 0.95rem; }
-  .hname { display: flex; flex-direction: column; line-height: 1.2; font-size: 1.05rem; min-width: 0; }
-  .hname small { color: var(--mist); font-size: 0.8rem; }
+  ul.houses li { display: grid; grid-template-columns: 38px 24px minmax(0, 1fr) auto auto; column-gap: 6px; align-items: center; padding: 11px 0; font-size: 1.05rem; }
+  button.tap.ord { color: var(--row); text-align: left; }
   .hplanets { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px; }
   button.tap.hp { font-size: 1.3rem; padding: 2px 5px; }
 
@@ -309,7 +306,7 @@
 
   // ---------- Info content ----------
   // Loaded from info.txt (tab-separated tables copied from your sheet).
-  const INFO = { planet: {}, placement: {}, type: {}, pair: {}, house: {}, hplace: {}, skipped: [] };
+  const INFO = { planet: {}, placement: {}, type: {}, pair: {}, house: {}, hplace: {}, sign: {}, skipped: [] };
   let openCard = null; // { row, card } for the one card that is open (survives refreshes)
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const aspectKey = (a, b, asp) => `${a.id}-${b.id}-${asp.name}`;
@@ -346,6 +343,8 @@
     } else if (kind === "placement") {
       const [id, sign] = val.split("|");
       html = block(`${bodyName(id)} in ${sign}`, INFO.placement[val]);
+    } else if (kind === "sign") {
+      html = block(val, INFO.sign[val]); // stays "Info coming soon." until a SIGNS table is added
     } else if (kind === "type") {
       html = block(val, INFO.type[val]);
     } else if (kind === "pair") {
@@ -353,7 +352,7 @@
       html = block(`${bodyName(a)} ${asp} ${bodyName(b)}`, INFO.pair[val]);
     } else if (kind === "house") {
       const row = INFO.house[+val];
-      html = block(`${ordinal(+val)} house${row && row.name ? " · " + row.name : ""}`, row);
+      html = block(`${ordinal(+val)} house`, row);
     } else if (kind === "hplace") {
       const [id, n] = val.split("|");
       html = block(`${bodyName(id)} in the ${ordinal(+n)} house`, INFO.hplace[val]);
@@ -447,9 +446,9 @@
 
   // ---------- Info file ----------
   // Sections (a line with no tabs): PLANETS, PLANET PLACEMENTS, ASPECTS, ASPECT TRANSITS,
-  // HOUSES, HOUSE PLACEMENTS. The first row of each table is its header. In HOUSE PLACEMENTS only
+  // HOUSES, HOUSE PLACEMENTS, and (when you add it) SIGNS, with one row per sign. The first row of each table is its header. In HOUSE PLACEMENTS only
   // rows like "☉ in 1st" are used; rows that are just "1st" are skipped.
-  const SECTIONS = { "PLANETS": "planets", "PLANET PLACEMENTS": "placements", "ASPECTS": "types", "ASPECT TRANSITS": "transits", "HOUSES": "houses", "HOUSE PLACEMENTS": "hplacements" };
+  const SECTIONS = { "PLANETS": "planets", "PLANET PLACEMENTS": "placements", "ASPECTS": "types", "ASPECT TRANSITS": "transits", "HOUSES": "houses", "HOUSE PLACEMENTS": "hplacements", "SIGNS": "signs" };
   const GLYPH_ID = {
     "☉": "Sun", "⊙": "Sun", "☼": "Sun", "🜚": "Sun", "☽": "Moon", "☾": "Moon", "☿": "Mercury", "♀": "Venus", "♂": "Mars", "♃": "Jupiter",
     "♄": "Saturn", "♅": "Uranus", "⛢": "Uranus", "♆": "Neptune", "♇": "Pluto", "⯓": "Pluto"
@@ -503,6 +502,9 @@
         if (!idA || !idB || !aspName) { INFO.skipped.push("transits: " + key); continue; }
         const [x, y] = [idA, idB].sort((p, q) => bodyIndex(p) - bodyIndex(q));
         INFO.pair[`${x}-${y}-${aspName}`] = row;
+      } else if (section === "signs") {
+        const nm = signName(key);
+        if (nm) INFO.sign[nm] = row; else INFO.skipped.push("signs: " + key);
       } else if (section === "houses") {
         const m = clean(key).match(/^(\d+)/);
         if (m) INFO.house[+m[1]] = row;
@@ -523,7 +525,7 @@
     el.hidden = false;
     el.textContent = [
       "info.txt: " + status,
-      `planets ${c(INFO.planet)} · placements ${c(INFO.placement)} · aspect types ${c(INFO.type)} · aspect pairs ${c(INFO.pair)} · houses ${c(INFO.house)} · house placements ${c(INFO.hplace)}`,
+      `planets ${c(INFO.planet)} · signs ${c(INFO.sign)} · placements ${c(INFO.placement)} · aspect types ${c(INFO.type)} · aspect pairs ${c(INFO.pair)} · houses ${c(INFO.house)} · house placements ${c(INFO.hplace)}`,
       "Sun sign rows: " + (sun.length ? sun.map(k => k.split("|")[1]).join(", ") : "none"),
       INFO.skipped.length ? "Couldn't read: " + INFO.skipped.slice(0, 12).join(" ; ") : "Every row was read"
     ].join("\n");
@@ -544,12 +546,12 @@
   function drawLists(planets, aspects) {
     document.getElementById("planets").innerHTML = planets.map(p => {
       const pos = fmtPos(p.lon);
-      const cPlanet = `planet:${p.id}`, cSign = `placement:${p.id}|${pos.sign}`, cInfo = `pinfo:${p.id}|${pos.sign}|${houseOf(p.lon)}`;
+      const cPlanet = `planet:${p.id}`, cSign = `sign:${pos.sign}`, cInfo = `pinfo:${p.id}|${pos.sign}|${houseOf(p.lon)}`;
       return `<li data-row="${p.id}">
         ${tap(p.id, cPlanet, G(p.g), "g glyph", p.name)}
         ${tap(p.id, cPlanet, p.name, "pname")}
         <span class="retro glyph"${p.retro ? ' role="img" aria-label="Retrograde" title="Retrograde"' : ""}>${p.retro ? G("℞") : ""}</span>
-        ${tap(p.id, cSign, G(pos.glyph), "sign-g glyph", `${p.name} in ${pos.sign}`)}
+        ${tap(p.id, cSign, G(pos.glyph), "sign-g glyph", pos.sign)}
         ${tap(p.id, cSign, `<span>${pos.sign}</span>${showDegrees ? `<small>${pos.text}</small>` : ""}`, "pos")}
         ${tap(p.id, cInfo, "info", "info-btn", `Info about ${p.name} in ${pos.sign}`)}
         ${panelFor(p.id, [cPlanet, cSign, cInfo])}
@@ -568,7 +570,7 @@
           ${tap(key, cA, `<span class="big glyph">${G(a.g)}</span><span class="lbl">${a.name}</span>`, "cell")}
           ${tap(key, cT, `<span class="big glyph" style="color:${asp.color}">${G(asp.g)}</span><span class="lbl" style="color:${asp.color}">${asp.name}</span>${sub}`, "cell")}
           ${tap(key, cB, `<span class="big glyph">${G(b.g)}</span><span class="lbl">${b.name}</span>`, "cell")}
-          ${tap(key, cP, "info", "info-btn solid", `Info about ${a.name} ${asp.name} ${b.name}`)}
+          ${tap(key, cP, "info", "info-btn", `Info about ${a.name} ${asp.name} ${b.name}`)}
           ${panelFor(key, [cA, cT, cB, cP])}
         </li>`;
       }).join("");
@@ -580,14 +582,14 @@
     const rise = SIGNS.findIndex(x => x[0] === RISING_SIGN);
     document.getElementById("houses").innerHTML = Array.from({ length: 12 }, (_, i) => {
       const n = i + 1, sign = SIGNS[(rise + i) % 12];
-      const row = INFO.house[n];
-      const key = `house-${n}`, cH = `house:${n}`, cInfo = `hinfo:${n}`;
+      const key = `house-${n}`, cH = `house:${n}`, cSign = `sign:${sign[0]}`, cInfo = `hinfo:${n}`;
       const inHouse = planets.filter(p => houseOf(p.lon) === n);
-      const cards = [cH, cInfo, ...inHouse.map(p => `hplace:${p.id}|${n}`)];
+      const cards = [cH, cSign, cInfo, ...inHouse.map(p => `hplace:${p.id}|${n}`)];
       const planetsHtml = inHouse.map(p => tap(key, `hplace:${p.id}|${n}`, G(p.g), "g glyph hp", `${p.name} in the ${ordinal(n)} house`)).join("");
-      const name = row && row.name ? esc(row.name) : "";
       return `<li data-row="${key}">
-        ${tap(key, cH, `<span class="ord">${ordinal(n)}</span><span class="hname">${name ? `<span>${name}</span>` : ""}<small><span class="glyph">${G(sign[1])}</span> ${sign[0]}</small></span>`, "hmain")}
+        ${tap(key, cH, ordinal(n), "ord")}
+        ${tap(key, cSign, G(sign[1]), "sign-g glyph", sign[0])}
+        ${tap(key, cSign, sign[0], "pname")}
         <span class="hplanets">${planetsHtml}</span>
         ${tap(key, cInfo, "info", "info-btn", `Info about the ${ordinal(n)} house`)}
         ${panelFor(key, cards)}
