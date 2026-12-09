@@ -462,6 +462,24 @@
     const b = BODIES.find(b => b.name.toLowerCase() === s.toLowerCase());
     return b ? b.id : null;
   }
+  // More forgiving versions for keys like "☉ in ♐" (glyph or name, extra words, odd spacing).
+  function planetIdLoose(s) {
+    const strict = planetId(s);
+    if (strict) return strict;
+    s = clean(s).toLowerCase();
+    const byName = BODIES.find(b => new RegExp("\\b" + b.name.toLowerCase() + "\\b").test(s));
+    if (byName) return byName.id;
+    for (const ch of s) if (GLYPH_ID[ch]) return GLYPH_ID[ch];
+    return null;
+  }
+  function signNameLoose(s) {
+    const strict = signName(s);
+    if (strict) return strict;
+    s = clean(s);
+    const i = SIGNS.findIndex(x => s.includes(x[1]) || new RegExp("\\b" + x[0].toLowerCase() + "\\b").test(s.toLowerCase()));
+    return i < 0 ? null : SIGNS[i][0];
+  }
+
   function signName(s) {
     s = clean(s);
     const i = SIGNS.findIndex(x => x[1] === s || x[0].toLowerCase() === s.toLowerCase());
@@ -488,8 +506,8 @@
         const id = planetId(key);
         if (id) INFO.planet[id] = row; else INFO.skipped.push("planets: " + key);
       } else if (section === "placements") {
-        const m = clean(key).match(/^(.+?)\s+in\s+(.+)$/i);
-        const id = m && planetId(m[1]), sign = m && signName(m[2]);
+        const m = clean(key).match(/^(.+?)\s*\bin\b\s*(.+)$/i);
+        const id = m && planetIdLoose(m[1]), sign = m && signNameLoose(m[2]);
         if (id && sign) INFO.placement[`${id}|${sign}`] = row; else INFO.skipped.push("placements: " + key);
       } else if (section === "types") {
         const asp = ASPECTS.find(a => a.name.toLowerCase() === clean(key).toLowerCase());
@@ -508,8 +526,8 @@
         const m = clean(key).match(/^(\d+)/);
         if (m) INFO.house[+m[1]] = row;
       } else if (section === "hplacements") {
-        const m = clean(key).match(/^(.+?)\s+in\s+(\d+)(?:st|nd|rd|th)$/i);
-        const id = m && planetId(m[1]);
+        const m = clean(key).match(/^(.+?)\s*\bin\b\s*(\d+)(?:st|nd|rd|th)?\b/i);
+        const id = m && planetIdLoose(m[1]);
         if (id) INFO.hplace[`${id}|${+m[2]}`] = row; else if (/\sin\s/i.test(clean(key))) INFO.skipped.push("house placements: " + key);
       }
     }
